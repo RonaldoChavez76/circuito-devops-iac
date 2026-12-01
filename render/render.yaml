@@ -10,16 +10,14 @@ services:
     envVars:
       - key: PORT
         value: "8081"
-      - key: USE_INTERNAL_DB
-        value: "true"
       - key: SPRING_PROFILES_ACTIVE
         value: prod
       - key: SPRING_DATASOURCE_URL
-        value: jdbc:mariadb://127.0.0.1:3306/dbgestor
+        sync: false
       - key: SPRING_DATASOURCE_USERNAME
-        value: root
+        sync: false
       - key: SPRING_DATASOURCE_PASSWORD
-        generateValue: true
+        sync: false
 
   - type: web
     name: ejercicio5-frontend
@@ -34,4 +32,3 @@ services:
         value: "8080"
       - key: BACKEND_URL
         value: https://ejercicio5myapigestor-k9qg.onrender.com
-
