@@ -1,4 +1,4 @@
-name: Circuito DevOps IaC - Terraform, Semgrep y Render Cloud
+name: Circuito DevOps IaC - Terraform, Semgrep, Render Cloud y k6
 
 on:
   push:
@@ -55,6 +55,19 @@ jobs:
           check_url "https://ejercicio5myapigestor-k9qg.onrender.com/actuator/prometheus"
           check_url "https://ejercicio5cliente-4o86.onrender.com/actuator/health"
           check_url "https://ejercicio5cliente-4o86.onrender.com/actuator/prometheus"
+
+      - name: Prueba de Rendimiento Cloud con Grafana k6
+        run: |
+          mkdir -p reportes
+          chmod 777 reportes
+          docker run --rm \
+            -e BACKEND_URL=https://ejercicio5myapigestor-k9qg.onrender.com \
+            -e FRONTEND_URL=https://ejercicio5cliente-4o86.onrender.com \
+            -e REPORT_DIR=/reportes \
+            -v "${{ github.workspace }}/rendimiento-k6:/scripts:ro" \
+            -v "${{ github.workspace }}/reportes:/reportes" \
+            grafana/k6:latest run /scripts/smoke_cloud_test.js
+          python3 -c "import json; d=json.load(open('reportes/k6_cloud_summary.json')); m=d['metrics']; print('k6 Cloud OK -> reqs:', m['http_reqs']['values']['count'], 'p95_ms:', round(m['http_req_duration']['values']['p(95)'],2), 'err_rate:', m['http_req_failed']['values']['rate'])"
 
       - name: Archivar Reportes IaC
         if: always()
