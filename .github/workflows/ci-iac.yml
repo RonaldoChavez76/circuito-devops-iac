@@ -1,0 +1,64 @@
+name: Circuito DevOps IaC - Terraform, Semgrep y Render Cloud
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  validacion-iac-y-cloud:
+    name: Validar IaC, Seguridad y Salud en Render
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar codigo IaC
+        uses: actions/checkout@v4
+
+      - name: Configurar Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Validacion Terraform (init, fmt, validate)
+        working-directory: terraform
+        run: |
+          mkdir -p ../reportes
+          terraform init -backend=false
+          terraform fmt -check
+          terraform validate -no-color | tee ../reportes/terraform_validate_ci.txt
+
+      - name: Auditoria SAST IaC con Semgrep
+        run: |
+          mkdir -p reportes
+          docker run --rm -v "${{ github.workspace }}:/src" -w /src \
+            semgrep/semgrep \
+            semgrep scan --config=auto --json --output=reportes/semgrep_iac_ci.json terraform render ansible monitoreo || true
+          python3 -c "import json; d=json.load(open('reportes/semgrep_iac_ci.json')); print('Hallazgos Semgrep IaC:', len(d.get('results', [])))"
+
+      - name: Verificacion en Vivo de Render Cloud (Health y Prometheus)
+        run: |
+          check_url() {
+            URL="$1"
+            for i in 1 2 3; do
+              CODE=$(curl -sS --max-time 120 -o /tmp/resp.out -w "%{http_code}" "$URL" || echo "000")
+              if [ "$CODE" = "200" ]; then
+                echo "OK $URL -> HTTP $CODE ($(wc -l < /tmp/resp.out) lineas)"
+                return 0
+              fi
+              echo "Esperando respuesta de $URL (intento $i/3, HTTP $CODE)..."
+              sleep 10
+            done
+            echo "ERROR: $URL no respondio 200 tras 3 intentos"
+            return 1
+          }
+          check_url "https://ejercicio5myapigestor-k9qg.onrender.com/actuator/health"
+          check_url "https://ejercicio5myapigestor-k9qg.onrender.com/actuator/prometheus"
+          check_url "https://ejercicio5cliente-4o86.onrender.com/actuator/health"
+          check_url "https://ejercicio5cliente-4o86.onrender.com/actuator/prometheus"
+
+      - name: Archivar Reportes IaC
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reportes-iac-ci
+          path: reportes/**
